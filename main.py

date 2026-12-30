@@ -1,0 +1,195 @@
+
+import json
+import os
+from datetime import datetime
+
+from kivy.app import App
+from kivy.metrics import dp, sp
+from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.label import Label
+from kivy.uix.button import Button
+from kivy.uix.textinput import TextInput
+from kivy.uix.scrollview import ScrollView
+
+
+class PRTaskManager(App):
+
+    def build(self):
+        self.title = "PR TASK MANAGER PRO"
+
+        self.fichier = os.path.join(
+            self.user_data_dir, "mes_gains.json"
+        )
+
+        self.taches = self.charger()
+
+        root = BoxLayout(
+            orientation="vertical",
+            padding=dp(15),
+            spacing=dp(10)
+        )
+
+        root.add_widget(Label(
+            text="[b]PR TASK MANAGER PRO[/b]",
+            markup=True,
+            font_size=sp(24),
+            color=(0.2, 1, 0.5, 1),
+            size_hint_y=None,
+            height=dp(55)
+        ))
+
+        self.total_label = Label(
+            text="Gains totaux : 0.00 $",
+            font_size=sp(21),
+            size_hint_y=None,
+            height=dp(45)
+        )
+        root.add_widget(self.total_label)
+
+        self.nom = TextInput(
+            hint_text="Nom de la tâche",
+            multiline=False,
+            size_hint_y=None,
+            height=dp(48)
+        )
+        root.add_widget(self.nom)
+
+        self.gain = TextInput(
+            hint_text="Gain en dollars (ex: 0.50)",
+            multiline=False,
+            input_filter="float",
+            size_hint_y=None,
+            height=dp(48)
+        )
+        root.add_widget(self.gain)
+
+        ajouter = Button(
+            text="AJOUTER UNE TÂCHE",
+            size_hint_y=None,
+            height=dp(50),
+            background_color=(0.1, 0.65, 0.3, 1)
+        )
+        ajouter.bind(on_press=self.ajouter_tache)
+        root.add_widget(ajouter)
+
+        self.message = Label(
+            text="",
+            size_hint_y=None,
+            height=dp(30)
+        )
+        root.add_widget(self.message)
+
+        root.add_widget(Label(
+            text="[b]HISTORIQUE DES TÂCHES[/b]",
+            markup=True,
+            size_hint_y=None,
+            height=dp(35)
+        ))
+
+        scroll = ScrollView()
+        self.liste = BoxLayout(
+            orientation="vertical",
+            spacing=dp(6),
+            size_hint_y=None
+        )
+        self.liste.bind(
+            minimum_height=self.liste.setter("height")
+        )
+        scroll.add_widget(self.liste)
+        root.add_widget(scroll)
+
+        stats = Button(
+            text="ACTUALISER LES STATISTIQUES",
+            size_hint_y=None,
+            height=dp(48)
+        )
+        stats.bind(on_press=self.actualiser)
+        root.add_widget(stats)
+
+        self.actualiser()
+        return root
+
+    def charger(self):
+        if os.path.exists(self.fichier):
+            try:
+                with open(self.fichier, "r") as f:
+                    return json.load(f)
+            except (json.JSONDecodeError, OSError):
+                return []
+        return []
+
+    def sauvegarder(self):
+        with open(self.fichier, "w") as f:
+            json.dump(self.taches, f, indent=4)
+
+    def ajouter_tache(self, instance):
+        nom = self.nom.text.strip()
+        montant = self.gain.text.strip().replace(",", ".")
+
+        if not nom or not montant:
+            self.message.text = "Remplis les deux champs."
+            return
+
+        try:
+            montant = float(montant)
+            if montant < 0:
+                raise ValueError
+        except ValueError:
+            self.message.text = "Montant invalide."
+            return
+
+        tache = {
+            "nom": nom,
+            "gain": montant,
+            "date": datetime.now().strftime("%d/%m/%Y %H:%M")
+        }
+
+        self.taches.append(tache)
+        self.sauvegarder()
+
+        self.nom.text = ""
+        self.gain.text = ""
+        self.message.text = "Tâche enregistrée !"
+
+        self.actualiser()
+
+    def actualiser(self, instance=None):
+        total = sum(
+            float(t.get("gain", 0))
+            for t in self.taches
+        )
+
+        self.total_label.text = (
+            f"Gains totaux : {total:.2f} $"
+        )
+
+        self.liste.clear_widgets()
+
+        for t in reversed(self.taches):
+            ligne = BoxLayout(
+                orientation="vertical",
+                size_hint_y=None,
+                height=dp(65),
+                padding=dp(5)
+            )
+
+            ligne.add_widget(Label(
+                text=f"{t['nom']}  |  {float(t['gain']):.2f} $",
+                font_size=sp(16)
+            ))
+
+            ligne.add_widget(Label(
+                text=t.get("date", ""),
+                font_size=sp(12),
+                color=(0.7, 0.7, 0.7, 1)
+            ))
+
+            self.liste.add_widget(ligne)
+
+        self.message.text = (
+            f"Nombre de tâches : {len(self.taches)}"
+        )
+
+
+if __name__ == "__main__":
+    PRTaskManager().run()
